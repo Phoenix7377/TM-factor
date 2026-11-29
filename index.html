@@ -70,7 +70,7 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <div class="card result" id="outputCard" aria-live="polite">
     <div class="badge" id="tierBadge"></div><div class="score" id="tmScore"></div><div class="breakdown" id="breakdownText"></div>
   </div>
-  <div class="version-tag">v3.1</div>
+  <div class="version-tag">v3.2</div>
 </div>
 
 <div class="modal-bg" id="installModal"><div class="modal" role="dialog" aria-modal="true">
@@ -91,6 +91,10 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <p>Adds TM Factor to your home screen or desktop.</p>
   <a class="calc-btn" id="apkBtn" href="app-release.apk" download="TM-Factor.apk">Download Android APK</a>
   <p id="apkNote"></p>
+  <div id="webFile">
+    <button class="copy-btn" id="webFileBtn" onclick="downloadWeb()">Download web version</button>
+    <p id="webFileNote">Saves one file that works offline. Open it with a web browser. Best on computers.</p>
+  </div>
   <button class="close-btn" onclick="toggleModal('infoModal',false)">Close</button>
 </div></div>
 
@@ -159,7 +163,7 @@ let apkReady = false;
 
 // Is this person already using, or known to have, the app?
 function hasApp(){
-  return standalone || /median|gonative/i.test(ua) || store.get('tm_installed') === '1';
+  return isFileCopy || standalone || /median|gonative/i.test(ua) || store.get('tm_installed') === '1';
 }
 function markInstalled(){
   store.set('tm_installed', '1');
@@ -230,7 +234,26 @@ function openInfo(){
     apk.removeAttribute('download');
     note.textContent = 'Then tap the i button again. If nothing happens, use your menu to open this page in your browser.';
   }
+  $('webFile').style.display = isIOS || inApp ? 'none' : 'block';
   toggleModal('infoModal', true);
+}
+// A copy opened from a downloaded file
+const isFileCopy = /^(file|content):$/.test(location.protocol);
+async function downloadWeb(){
+  try {
+    const res = await fetch('index.html', {cache:'no-store'});
+    if (!res.ok) throw new Error();
+    // Drop links to files the single-file copy does not have
+    const page = (await res.text()).replace(/<link rel="(manifest|apple-touch-icon)"[^>]*>\s*/g, '');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([page], {type:'text/html'}));
+    a.download = 'TM-Factor.html';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('webFileNote').textContent = 'Check your downloads for TM-Factor.html and open it with a web browser.';
+  } catch {
+    $('webFileNote').textContent = 'Download failed. Check your connection and try again.';
+  }
 }
 function installWeb(){
   toggleModal('infoModal', false);
@@ -255,9 +278,10 @@ addEventListener('keydown', e => {
   toggleModal('helpModal', false);
   toggleModal('infoModal', false);
 });
-if (standalone || /median|gonative/i.test(ua)) $('infoBtn').style.display = 'none';
+if (isFileCopy || standalone || /median|gonative/i.test(ua)) $('infoBtn').style.display = 'none';
 if (hasApp()) markInstalled();
 (async () => {
+  if (isFileCopy) return;
   try {
     if ((await navigator.getInstalledRelatedApps?.())?.length) markInstalled();
   } catch {}
