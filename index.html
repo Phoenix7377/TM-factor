@@ -72,7 +72,7 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <div class="card result" id="outputCard" aria-live="polite">
     <div class="badge" id="tierBadge"></div><div class="score" id="tmScore"></div><div class="breakdown" id="breakdownText"></div>
   </div>
-  <div class="version-tag">v3.4</div>
+  <div class="version-tag">v3.5</div>
 </div>
 
 <div class="modal-bg" id="installModal"><div class="modal" role="dialog" aria-modal="true">
@@ -93,12 +93,10 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <p id="versionNote" aria-live="polite"></p>
   <div id="installOptions">
   <p>Choose how you want to install it.</p>
-  <button class="calc-btn" onclick="installWeb()">Install web version</button>
-  <p>Adds TM Factor to your home screen or desktop.</p>
   <a class="calc-btn" id="apkBtn" href="app-release.apk" download="TM-Factor.apk">Download APK</a>
   <p id="apkNote"></p>
   <div id="webFile">
-    <button class="copy-btn" id="webFileBtn" onclick="downloadWeb()">Download web version</button>
+    <button class="calc-btn" id="webFileBtn" onclick="downloadWeb()">Download web version</button>
     <p id="webFileNote">Saves one file that works offline. Open it with a web browser. Best on computers.</p>
   </div>
   </div>
@@ -196,18 +194,15 @@ function steps(){
   if (/Safari/.test(ua) && !/Chrome|Edg/.test(ua)) return ['In the menu bar choose <b>File</b>, then <b>Add to Dock</b>.'];
   return ['Click the install icon in the address bar, or open the browser menu and choose <b>Install</b>.'];
 }
-// webOnly is true when the person picked "web version" themselves
-let webOnly = false;
-function openInstallPrompt(chosen){
-  webOnly = chosen === true;
-  if (!webOnly && hasApp()) return;
+function openInstallPrompt(){
+  if (hasApp()) return;
   const s = steps();
   $('installSteps').innerHTML = s.length ? '<ol>' + s.map(x => `<li>${x}</li>`).join('') + '</ol>' : '';
   $('nativeInstallBtn').style.display = deferred && !inApp ? 'block' : 'none';
   const chrome = $('chromeIntentBtn');
   chrome.style.display = inApp && isAndroid ? 'block' : 'none';
   chrome.href = `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
-  const useApk = !webOnly && isAndroid && !inApp && apkReady;
+  const useApk = isAndroid && !inApp && apkReady;
   $('installIntro').textContent = 'Add it to your home screen for one-tap access.';
   if (useApk) {
     $('installIntro').textContent = 'Download our Android app.';
@@ -226,7 +221,7 @@ async function triggerNativeInstall(){
   deferred = null;
   outcome === 'accepted' ? toggleModal('installModal', false) : dismissInstall();
 }
-// ---- Info button: both ways to install ----
+// ---- Info button: downloads ----
 // Opens this page in Chrome from Messenger and similar apps on Android
 const chromeLink = () => `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
 function openInfo(){
@@ -236,7 +231,7 @@ function openInfo(){
   const apk = $('apkBtn'), note = $('apkNote');
   apk.style.display = isIOS ? 'none' : 'block';
   note.textContent = 'Open the downloaded file, allow installs if Android asks, then tap Install.';
-  if (isIOS) note.textContent = 'The APK works on Android only. On iPhone or iPad, use the web version.';
+  if (isIOS) note.textContent = 'The APK works on Android only. On iPhone or iPad, tap Share, then Add to Home Screen.';
   else if (!isAndroid) note.textContent = 'The APK installs on Android devices only.';
   else if (inApp) {
     apk.href = chromeLink();
@@ -264,18 +259,13 @@ async function downloadWeb(){
     $('webFileNote').textContent = 'Download failed. Check your connection and try again.';
   }
 }
-function installWeb(){
-  toggleModal('infoModal', false);
-  if (deferred && !inApp) triggerNativeInstall();
-  else openInstallPrompt(true);
-}
 async function copyLink(){
   try { await navigator.clipboard.writeText(location.href); $('copyBtn').textContent = 'Link copied ✓'; }
   catch { window.prompt('Copy this link:', location.href); }
 }
 addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); deferred = e;
-  if ($('installModal').style.display === 'flex') openInstallPrompt(webOnly);
+  if ($('installModal').style.display === 'flex') openInstallPrompt();
 });
 addEventListener('appinstalled', markInstalled);
 document.querySelectorAll('.modal-bg').forEach(m => m.addEventListener('click', e => {
