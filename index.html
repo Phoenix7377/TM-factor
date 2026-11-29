@@ -17,6 +17,7 @@
 body{margin:0;background:var(--bg);color:var(--text);display:flex;justify-content:center;padding:18px}
 .app{width:100%;max-width:440px}
 .banner{display:none;padding:12px 14px;border-radius:12px;margin-bottom:12px;align-items:center;justify-content:space-between;gap:10px;font-size:.88rem;font-weight:600}
+.update-bar{background:#0284c7}
 .install-bar{background:var(--card);border:1.5px solid var(--accent)}
 .banner button{background:var(--accent);color:var(--bg);border:0;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer}
 .banner .dismiss{background:transparent;color:var(--muted);padding:4px 6px}
@@ -43,6 +44,7 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
 </head>
 <body>
 <div class="app">
+  <div class="banner update-bar" id="updateBar"><span>New update ready</span><button onclick="updateApp()">Update</button></div>
   <div class="banner install-bar" id="installBar">
     <span>Install <strong>TM Factor</strong> on your device</span>
     <div><button onclick="openInstallPrompt()">Install</button><button class="dismiss" onclick="dismissInstall()" aria-label="Dismiss">✕</button></div>
@@ -50,7 +52,7 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <div class="header">
     <div><h1>TM Factor</h1><p class="sub">See what your time is worth</p></div>
     <div class="head-btns">
-      <button class="help-btn" id="infoBtn" onclick="openInfo()" aria-label="Get the app">i</button>
+      <button class="help-btn" id="infoBtn" onclick="openInfo()" aria-label="App options">i</button>
       <button class="help-btn" onclick="toggleModal('helpModal',true)" aria-label="Help">?</button>
     </div>
   </div>
@@ -70,7 +72,7 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
   <div class="card result" id="outputCard" aria-live="polite">
     <div class="badge" id="tierBadge"></div><div class="score" id="tmScore"></div><div class="breakdown" id="breakdownText"></div>
   </div>
-  <div class="version-tag">v3.2</div>
+  <div class="version-tag">v3.4</div>
 </div>
 
 <div class="modal-bg" id="installModal"><div class="modal" role="dialog" aria-modal="true">
@@ -85,15 +87,20 @@ input,select{width:100%;padding:11px;border-radius:8px;border:1px solid #334155;
 </div></div>
 
 <div class="modal-bg" id="infoModal"><div class="modal" role="dialog" aria-modal="true">
-  <h2>Get TM Factor</h2>
+  <h2>App options</h2>
+  <button class="calc-btn" onclick="updateApp()">Update app</button>
+  <button class="copy-btn" onclick="previousVersion()">Return to previous version</button>
+  <p id="versionNote" aria-live="polite"></p>
+  <div id="installOptions">
   <p>Choose how you want to install it.</p>
   <button class="calc-btn" onclick="installWeb()">Install web version</button>
   <p>Adds TM Factor to your home screen or desktop.</p>
-  <a class="calc-btn" id="apkBtn" href="app-release.apk" download="TM-Factor.apk">Download Android APK</a>
+  <a class="calc-btn" id="apkBtn" href="app-release.apk" download="TM-Factor.apk">Download APK</a>
   <p id="apkNote"></p>
   <div id="webFile">
     <button class="copy-btn" id="webFileBtn" onclick="downloadWeb()">Download web version</button>
     <p id="webFileNote">Saves one file that works offline. Open it with a web browser. Best on computers.</p>
+  </div>
   </div>
   <button class="close-btn" onclick="toggleModal('infoModal',false)">Close</button>
 </div></div>
@@ -223,13 +230,15 @@ async function triggerNativeInstall(){
 // Opens this page in Chrome from Messenger and similar apps on Android
 const chromeLink = () => `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
 function openInfo(){
+  $('versionNote').textContent = '';
+  // Install choices are only for people who are not already in the app
+  $('installOptions').style.display = standalone || /median|gonative/i.test(ua) ? 'none' : 'block';
   const apk = $('apkBtn'), note = $('apkNote');
   apk.style.display = isIOS ? 'none' : 'block';
   note.textContent = 'Open the downloaded file, allow installs if Android asks, then tap Install.';
   if (isIOS) note.textContent = 'The APK works on Android only. On iPhone or iPad, use the web version.';
   else if (!isAndroid) note.textContent = 'The APK installs on Android devices only.';
   else if (inApp) {
-    apk.textContent = 'Open in Chrome to download APK';
     apk.href = chromeLink();
     apk.removeAttribute('download');
     note.textContent = 'Then tap the i button again. If nothing happens, use your menu to open this page in your browser.';
@@ -278,7 +287,7 @@ addEventListener('keydown', e => {
   toggleModal('helpModal', false);
   toggleModal('infoModal', false);
 });
-if (isFileCopy || standalone || /median|gonative/i.test(ua)) $('infoBtn').style.display = 'none';
+if (isFileCopy) $('infoBtn').style.display = 'none';
 if (hasApp()) markInstalled();
 (async () => {
   if (isFileCopy) return;
@@ -291,6 +300,39 @@ if (hasApp()) markInstalled();
   $('installBar').style.display = 'flex';
   setTimeout(() => { if ($('helpModal').style.display !== 'flex' && !snoozed()) openInstallPrompt(); }, 2500);
 })();
+
+// ---- Updates and previous version ----
+// Sends a request to sw.js; gives null if it cannot answer
+function ask(cmd){
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return Promise.resolve(null);
+  return new Promise(done => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = e => done(e.data);
+    setTimeout(() => done(null), 8000);
+    worker.postMessage({cmd}, [channel.port2]);
+  });
+}
+async function updateApp(){
+  $('versionNote').textContent = 'Updating…';
+  await ask('update');
+  location.reload();
+}
+async function previousVersion(){
+  const ok = await ask('previous');
+  if (ok) return location.reload();
+  $('versionNote').textContent = 'No previous version is saved on this device yet.';
+}
+async function checkForUpdate(){
+  if (document.visibilityState !== 'visible' || !await ask('check')) return;
+  // Reload right away unless the person is in the middle of something
+  const busy = $('time').value || [...document.querySelectorAll('.modal-bg')].some(m => m.style.display === 'flex');
+  if (busy) $('updateBar').style.display = 'flex';
+  else location.reload();
+}
+addEventListener('visibilitychange', checkForUpdate);
+addEventListener('online', checkForUpdate);
+setInterval(checkForUpdate, 30000);
 
 // ---- Offline safety net ----
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).catch(() => {});
